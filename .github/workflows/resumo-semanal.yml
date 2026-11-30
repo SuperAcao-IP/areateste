@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: write
+  actions: read             # o resumo confere quando cada robô rodou pela última vez
 
 concurrency:
   group: resumo-semanal
@@ -36,6 +37,8 @@ jobs:
           node-version: 24
 
       - name: Montar o resumo da semana
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/resumo-semanal.js
 
       - name: Publicar na main
