@@ -1,0 +1,58 @@
+name: Espelhar do oficial
+
+# O repositório OFICIAL (SuperAcao-IP/plataforma) é o único que roda os robôs (cursos, vagas, mapa, uso, histórico, resumo).
+# Este repositório (areateste) só COPIA os dados prontos dele: nenhuma busca é feita duas vezes e os dois portais mostram o mesmo.
+# O fluxo do Power Automate lê o feed deste repositório (dados/resumo-semanal.xml), por isso o feed também é copiado, com um cuidado:
+# só quando aparece um resumo NOVO (guid diferente). Copiar o mesmo resumo com outra data faria o Power Automate mandar o e-mail de novo.
+#
+# Quando roda: todo dia às 12h30 (Brasília); no domingo à noite, de hora em hora a partir das 20h20, para pegar o resumo logo que o oficial
+# publicar (o e-mail sai quando o feed muda); ou pelo botão "Run workflow".
+on:
+  schedule:
+    - cron: "30 15 * * *"          # todo dia, 12h30 em Brasília
+    - cron: "20 23 * * 0"          # domingo 20h20
+    - cron: "20 0,1,2,3 * * 1"     # domingo 21h20, 22h20, 23h20 e 00h20 (UTC de segunda)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: espelhar-oficial
+  cancel-in-progress: false
+
+jobs:
+  espelhar:
+    if: ${{ !github.event.repository.fork }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Copiar os dados do oficial
+        run: |
+          git remote add oficial https://github.com/SuperAcao-IP/plataforma.git
+          git fetch --depth=1 oficial main
+          # só dados: o código (scripts, workflows, páginas) é igual nos dois e muda por pull request
+          git checkout FETCH_HEAD -- dados dados.json robo-vagas/vagas robo-vagas/dados robo-vagas/relatorios
+          # o feed do resumo só entra quando há um resumo novo (guid diferente do primeiro item daqui)
+          GA=$(git show HEAD:dados/resumo-semanal.xml | grep -m1 -o '<guid[^>]*>[^<]*' | sed 's/.*>//')
+          GO=$(git show FETCH_HEAD:dados/resumo-semanal.xml | grep -m1 -o '<guid[^>]*>[^<]*' | sed 's/.*>//')
+          if [ "$GA" = "$GO" ]; then
+            echo "Resumo já é o mesmo ($GA): mantenho o feed daqui para não repetir o e-mail."
+            git checkout HEAD -- dados/resumo-semanal.xml dados/resumo-semanal.html
+          else
+            echo "Resumo novo no oficial ($GO, antes $GA): o feed é copiado e o e-mail sai."
+          fi
+
+      - name: Publicar na main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A dados dados.json robo-vagas/vagas robo-vagas/dados robo-vagas/relatorios
+          git diff --cached --quiet && { echo "Nada novo no oficial."; exit 0; }
+          git commit -m "Espelho do oficial: dados de $(date -u +%F)"
+          git pull --rebase origin main
+          git push origin HEAD:main
