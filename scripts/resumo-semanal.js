@@ -35,56 +35,6 @@ const BLOCOS = [
   ["Bloco 3", ["Americana", "Araras", "Cordeirópolis", "Elias Fausto", "Holambra", "Indaiatuba", "Iracemápolis", "Itatiba", "Itu", "Itupeva", "Jaguariúna", "Jarinu", "Jundiaí", "Limeira", "Louveira", "Mairinque", "Mogi Mirim", "Monte Mor", "Nova Odessa", "Pedreira", "Santa Bárbara d'Oeste", "Santa Gertrudes", "Santo Antônio de Posse", "Sumaré", "Valinhos", "Várzea Paulista", "Vinhedo"]]
 ];
 
-/* Robôs semanais do GitHub: a última execução terminada de cada um (a API é pública; com GITHUB_TOKEN o limite é maior) */
-const REPO = "SuperAcao-IP/areateste";
-const ROBOS = [
-  ["atualizar-catalogos.yml", "Cursos · catálogos"],
-  ["atualizar-historico.yml", "Cursos · histórico"],
-  ["buscar-vagas.yml", "Vagas · Gupy, Catho, InfoJobs, vagas.com"],
-  ["atualizar-mapa.yml", "Mapa"],
-  ["atualizar-uso.yml", "Uso do portal"]
-];
-async function carregarRobos(){
-  const cab = { "User-Agent": "resumo-semanal", "Accept": "application/vnd.github+json" };
-  if(process.env.GITHUB_TOKEN) cab.Authorization = "Bearer " + process.env.GITHUB_TOKEN;
-  const doGithub = Promise.all(ROBOS.map(async ([arq, nome]) => {
-    try{
-      const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${arq}/runs?per_page=5&status=completed&exclude_pull_requests=true`, { headers: cab, signal: AbortSignal.timeout(20000) });
-      if(!r.ok) throw new Error("HTTP " + r.status);
-      const u = ((await r.json()).workflow_runs || [])[0];
-      if(!u) return { nome, erro: "nenhuma execução encontrada" };
-      return { nome, ok: u.conclusion === "success", conclusao: u.conclusion, quando: Date.parse(u.updated_at || u.created_at) };
-    }catch(e){ return { nome, erro: e.message }; }
-  }));
-  /* Senac: coletado no computador da equipe (não há execução no GitHub); o sinal é o último commit "Senac: coleta ..." em dados/unidades.js */
-  const senac = (async () => {
-    const nome = "Cursos · Senac (computador da equipe)";
-    try{
-      const r = await fetch(`https://api.github.com/repos/${REPO}/commits?path=dados/unidades.js&per_page=40`, { headers: cab, signal: AbortSignal.timeout(20000) });
-      if(!r.ok) throw new Error("HTTP " + r.status);
-      const c = (await r.json()).find(x => /^Senac: coleta/i.test((x.commit && x.commit.message) || ""));
-      return c ? { nome, ok: true, conclusao: "success", quando: Date.parse(c.commit.committer.date) } : { nome, ok: false, conclusao: "sem coleta", quando: 0 };
-    }catch(e){ return { nome, erro: e.message }; }
-  })();
-  return [...await doGithub, await senac];
-}
-/* unidades e cursos do Senac que estão no portal agora (dados/unidades.js) */
-function unidadesSenac(){
-  try{
-    const U = new Function(fs.readFileSync(path.join(DADOS, "unidades.js"), "utf8") + "\nreturn UNIDADES;")();
-    const u = U.filter(x => x.inst === "Senac");
-    return { unidades: u.length, cursos: u.reduce((n, x) => n + (x.cursos || []).length, 0) };
-  }catch(_){ return null; }
-}
-/* o que cada fonte de vagas do robô trouxe na última busca (robo-vagas/dados/fontes/AAAA-MM-DD.json) */
-function fontesDeVagas(){
-  try{
-    const dir = path.join(RAIZ, "robo-vagas", "dados", "fontes");
-    const arq = fs.readdirSync(dir).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().pop();
-    return arq ? { dia: arq.slice(0, 10), fontes: JSON.parse(fs.readFileSync(path.join(dir, arq), "utf8")) } : null;
-  }catch(_){ return null; }
-}
-
 /* cursos/vagas: no portal agora, novos na última semana e os que saíram desde a anterior */
 function movimento(hist, campo){
   if(!hist || !hist.semanas.length) return null;
@@ -109,7 +59,7 @@ function movimento(hist, campo){
   };
 }
 
-function montar(robos){
+function montar(){
   const uso = ler("uso-semanal.json"), cursos = movimento(ler("historico-cursos.json"), "cursos");
   const vagas = movimento(ler("historico-vagas.json"), "vagas"), cob = ler("cobertura.json");
   const semana = uso && uso.semanas && uso.semanas.length ? uso.semanas[uso.semanas.length - 1] : null;
@@ -180,43 +130,6 @@ function montar(robos){
     resumoTexto.push(`${fmt(vagas.agora.length)} vagas no portal`);
   }
 
-  /* robôs: rodou? deu certo? o que trouxe? Verde = tudo certo; laranja = atrasado, falhou ou sem resultado. */
-  {
-    const VERDE = "#1B7F3B", LARANJA = "#B06F0B";
-    const quando = ms => { const d = new Date(ms - 3 * 3600 * 1000).toISOString(); return `${d.slice(8, 10)}/${d.slice(5, 7)} às ${d.slice(11, 13)}h${d.slice(14, 16)}`; };
-    const linha = (nome, ok, estado, detalhe) => `<tr><td style="padding:6px 14px 6px 0;color:#002D4D;vertical-align:top">${esc(nome)}</td>` +
-      `<td style="padding:6px 14px 6px 0;font-weight:700;color:${ok ? VERDE : LARANJA};vertical-align:top;white-space:nowrap">${ok ? "✔" : "⚠"} ${esc(estado)}</td>` +
-      `<td style="padding:6px 0;color:#5C5B5F;vertical-align:top">${esc(detalhe || "")}</td></tr>`;
-    const f = fontesDeVagas();
-    const detalheDe = nome => {
-      if(/histórico/.test(nome) && cursos) return `${fmt(cursos.novos.length)} cursos novos, ${fmt(cursos.sairam.length)} saíram`;
-      if(/Senac/.test(nome)){ const u = unidadesSenac(); return u ? `${fmt(u.unidades)} unidades, ${fmt(u.cursos)} cursos com bolsa` : ""; }
-      if(/Vagas/.test(nome) && vagas) return vagas.semComparacao ? "" : `${fmt(vagas.novos.length)} vagas novas, ${fmt(vagas.sairam.length)} saíram`;
-      return "";
-    };
-    const rows = (robos || []).map(r => {
-      if(r.erro) return linha(r.nome, false, "não consegui conferir", r.erro);
-      const dias = (Date.now() - r.quando) / 864e5;
-      if(r.conclusao === "sem coleta") return linha(r.nome, false, "sem coleta", "nenhuma coleta do Senac publicada neste repositório (a tarefa roda no computador da equipe, domingo às 8h)");
-      if(!r.ok) return linha(r.nome, false, "falhou", `última execução: ${quando(r.quando)} (${r.conclusao})`);
-      if(dias > 8) return linha(r.nome, false, "atrasado", `última execução com sucesso: ${quando(r.quando)}`);
-      return linha(r.nome, true, "rodou", `${quando(r.quando)}${detalheDe(r.nome) ? " · " + detalheDe(r.nome) : ""}`);
-    });
-    /* fontes de vagas, uma a uma */
-    if(f) Object.entries(f.fontes).forEach(([nome, s]) => {
-      const ok = s.status === "OK";
-      rows.push(linha("   " + nome, ok, ok ? "ok" : String(s.status || "sem resposta").toLowerCase(), ok ? `${fmt(s.aprovadas)} vagas aprovadas de ${fmt(s.vagas)} lidas` : s.motivo));
-    });
-    /* LinkedIn e Indeed: rodam no computador da equipe e não deixam execução no GitHub; o sinal é haver vaga delas no portal */
-    const doComputador = vagas ? vagas.agora.filter(v => /linkedin|indeed/i.test(v.fonte || "")).length : 0;
-    rows.push(linha("Vagas · LinkedIn e Indeed (computador da equipe)", doComputador > 0, doComputador > 0 ? "rodou" : "sem resultado",
-      doComputador > 0 ? `${fmt(doComputador)} vagas no portal` : "nenhuma vaga dessas fontes no portal: confira se a tarefa do computador rodou"));
-    const falhas = rows.filter(r => r.includes(LARANJA + ";")).length;
-    bloco("Robôs da semana", `<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;font:15px Arial,sans-serif">${rows.join("")}</table>` +
-      `<p style="margin:10px 0 0;font:15.5px Arial,sans-serif;color:${falhas ? LARANJA : VERDE}"><b>${falhas ? `${falhas} item(ns) pedem atenção.` : "Todos os robôs rodaram."}</b></p>`);
-    resumoTexto.push(falhas ? `${falhas} robô(s) pedem atenção` : "robôs ok");
-  }
-
   let edicao = "";
   try{
     const [dia, ...txt] = fs.readFileSync(path.join(DADOS, "resumo-edicao.txt"), "utf8").trim().split("|");
@@ -277,7 +190,7 @@ ${[item].concat(antigos).slice(0, 12).join("\n")}
 }
 
 (async () => {
-  const r = montar(await carregarRobos());
+  const r = montar();
   if(!SIMULAR) fs.writeFileSync(path.join(DADOS, "resumo-semanal.html"), r.html, "utf8");
   atualizarFeed(r);
   console.log(`${r.titulo}: ${r.resumo || "sem números de uso ainda"}${SIMULAR ? " (simulação: nada gravado)" : ""}`);
