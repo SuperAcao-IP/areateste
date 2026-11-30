@@ -41,6 +41,12 @@ Se rodar duas vezes no mesmo dia, o item do dia é substituído, não duplicado.
 O e-mail depende de uma cadeia: **robô do histórico → resumo semanal → feed RSS → fluxo do Power Automate → e-mail**.
 Em 23/11 a cadeia não rodou: o GitHub não disparou os agendamentos novos, e o resumo só roda depois do histórico.
 
+**Quem roda o quê (desde 30/11/2026).** Só o repositório **oficial** (SuperAcao-IP/plataforma) roda os robôs. Este repositório (areateste)
+tem os robôs **desligados** (`gh workflow enable <arquivo>.yml` religa um) e só copia os dados do oficial pelo workflow "Espelhar do oficial",
+que também copia o feed do resumo **só quando há um resumo novo** (para o Power Automate não mandar o mesmo e-mail duas vezes). O fluxo do Power Automate
+ainda lê o feed DESTE repositório; quando a URL dele for trocada para a do oficial, este repositório pode ser desligado de vez.
+As tarefas do computador da equipe (Senac, LinkedIn/Indeed e relatório dos robôs) usam a cópia do oficial em `C:\Users\<usuario>\plataforma-senac`.
+
 **E-mail à noite, com tudo da semana (desde 30/11/2026).** Domingo, em ordem: Senac coletado no computador da equipe (8h) → catálogos, uso, mapa e
 vagas no GitHub → histórico → resumo, que só publica o item do feed (e portanto só dispara o e-mail) **a partir das 20h**. O Senac é coletado no
 computador da equipe porque o site bloqueia o GitHub; a tarefa "SuperAcao - coleta do Senac" roda domingo às 8h e o computador precisa estar ligado
