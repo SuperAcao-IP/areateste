@@ -74,12 +74,12 @@ function montar(){
     const buscas = ev("viu_resultados") + ev("busca_sem_resultado");
     const semBusca = municipios.filter(m => !(semana.cidades || {})[m]);
     bloco(`Uso do portal (${dataBR(semana.inicio)} a ${dataBR(semana.fim)})`, tabela([
-      ["Sessões", fmt(semana.sessoes)], ["Buscas", fmt(buscas)], ["Buscas sem resultado", fmt(ev("busca_sem_resultado")), true],
+      ...(semana.pessoasLogin != null ? [["Pessoas que fizeram login", fmt(semana.pessoasLogin)]] : []), ["Buscas", fmt(buscas)], ["Buscas sem resultado", fmt(ev("busca_sem_resultado")), true],
       ["Cliques em cursos", fmt(Math.max(0, ev("clique_curso") - cliquesPrep))], ["Cliques em vagas", fmt(ev("clique_vaga"))],
       ["Cliques na preparação para o trabalho", fmt(cliquesPrep)],
       ["Municípios que buscaram", `${fmt(municipios.length - semBusca.length)} de ${municipios.length}`]
     ]) + (semBusca.length ? `<p style="margin:10px 0 0;font:15.5px Arial,sans-serif;color:#5C5B5F">Sem nenhuma busca na semana: <b style="color:#B06F0B">${esc(semBusca.join(", "))}</b></p>` : ""));
-    resumoTexto.push(`${fmt(semana.sessoes)} sessões, ${fmt(buscas)} buscas`);
+    resumoTexto.push((semana.pessoasLogin != null ? `${fmt(semana.pessoasLogin)} pessoas com login, ` : "") + `${fmt(buscas)} buscas`);
   }else{
     bloco("Uso do portal", `<p style="margin:0;font:15.5px Arial,sans-serif;color:#5C5B5F">Os números de uso entram aqui quando o Secret PAINEL_CHAVE estiver cadastrado no GitHub.</p>`);
   }
