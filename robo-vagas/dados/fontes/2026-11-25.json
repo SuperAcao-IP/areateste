@@ -1,59 +1,60 @@
 {
  "Gupy": {
   "status": "OK",
-  "vagas": 5239,
+  "vagas": 5346,
   "motivo": "",
-  "aprovadas": 290,
+  "aprovadas": 332,
   "funil": {
-   "título acima da entrada": 46,
-   "repetida": 4877,
-   "cargo fora das funções de entrada": 4,
-   "contrato": 7,
-   "exige ensino superior": 9,
-   "exige anos de experiência": 6
+   "repetida": 4905,
+   "título acima da entrada": 62,
+   "cargo fora das funções de entrada": 5,
+   "contrato": 13,
+   "exige ensino superior": 12,
+   "exige anos de experiência": 6,
+   "marcada como remota, mas o texto não confirma": 11
   }
  },
  "Catho": {
   "status": "OK",
-  "vagas": 798,
+  "vagas": 816,
   "motivo": "",
-  "aprovadas": 378,
+  "aprovadas": 375,
   "funil": {
-   "repetida": 382,
-   "contrato": 4,
-   "fora da região": 15,
-   "título acima da entrada": 2,
-   "exige ensino superior": 3,
-   "nota abaixo": 7,
-   "exige anos de experiência": 1,
+   "repetida": 396,
+   "contrato": 3,
+   "fora da região": 20,
+   "título acima da entrada": 4,
+   "exige ensino superior": 2,
+   "nota abaixo": 8,
+   "exige anos de experiência": 2,
    "cargo fora das funções de entrada": 6
   }
  },
  "InfoJobs": {
   "status": "OK",
-  "vagas": 781,
+  "vagas": 780,
   "motivo": "",
-  "aprovadas": 291,
+  "aprovadas": 290,
   "funil": {
+   "exige anos de experiência": 15,
    "repetida": 420,
    "exige ensino superior": 6,
-   "exige anos de experiência": 14,
-   "título acima da entrada": 5,
-   "contrato": 5,
-   "cargo fora das funções de entrada": 4,
-   "fora da região": 34,
+   "título acima da entrada": 3,
+   "contrato": 6,
+   "cargo fora das funções de entrada": 5,
+   "fora da região": 33,
    "nota abaixo": 2
   }
  },
  "vagas.com": {
   "status": "OK",
-  "vagas": 294,
+  "vagas": 295,
   "motivo": "",
   "aprovadas": 6,
   "funil": {
-   "repetida": 230,
-   "cargo fora das funções de entrada": 3,
-   "título acima da entrada": 9,
+   "repetida": 229,
+   "cargo fora das funções de entrada": 4,
+   "título acima da entrada": 10,
    "exige ensino superior": 2,
    "fora da região": 44
   }

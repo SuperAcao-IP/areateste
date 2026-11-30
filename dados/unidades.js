@@ -1,5 +1,5 @@
 /* Unidades de ensino presencial (Senac e Senai) para o mapa, com os cursos de cada uma.
-   Gerado por scripts/atualizar-mapa.js · atualizado em 2026-11-29. Não edite à mão: a próxima execução sobrescreve.
+   Gerado por scripts/atualizar-mapa.js · atualizado em 2026-11-30. Não edite à mão: a próxima execução sobrescreve.
    Cursos: livres gratuitos do Senai e com bolsa do Senac (quando a coleta do Senac está ligada), filtrados pelas regras de público; os da planilha somam no navegador. */
 const UNIDADES = [
  {"id":"senac-130","inst":"Senac","nome":"Senac Guarulhos Celestino","endereco":"Rua Padre Celestino, 108 – Centro","cidade":"Guarulhos","lat":-23.470544631434382,"lon":-46.52708913380983,"link":"https://www.sp.senac.br/senac-guarulhos-celestino","psg":true,"cursos":[{"n":"Nail Art: decoração de unhas","ch":36,"l":"https://www.sp.senac.br/cursos-livres/curso-de-nail-art-decoracao-de-unhas"},{"n":"Visagismo","ch":36,"l":"https://www.sp.senac.br/cursos-livres/curso-de-visagismo"}]},
