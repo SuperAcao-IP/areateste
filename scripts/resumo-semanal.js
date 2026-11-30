@@ -69,7 +69,12 @@ function fontesDeVagas(){
 /* cursos/vagas: no portal agora, novos na última semana e os que saíram desde a anterior */
 function movimento(hist, campo){
   if(!hist || !hist.semanas.length) return null;
-  const u = hist.semanas.length - 1, a = u - 1;
+  const u = hist.semanas.length - 1;
+  /* "esta semana" = desde o retrato mais perto de 7 dias antes do último. NÃO é o retrato imediatamente anterior: um retrato extra no
+     meio da semana (reexecução à mão) faria "esta semana" virar "desde ontem" e zerar os números (aconteceu em 30/11). */
+  const dia = s => Date.parse(s + "T12:00:00Z");
+  let a = -1, melhor = Infinity;
+  for(let i = 0; i < u; i++){ const d = Math.abs((dia(hist.semanas[u]) - dia(hist.semanas[i])) / 864e5 - 7); if(d < melhor){ melhor = d; a = i; } }
   const itens = hist[campo] || [];
   const tem = (c, i) => i >= 0 && (c.p || []).includes(i);
   /* sem comparação: só existe um retrato, ou o anterior não tinha as vagas do robô e o atual tem (primeiro retrato completo) */
@@ -78,8 +83,9 @@ function movimento(hist, campo){
   return {
     semComparacao,
     retrato: hist.semanas[u],
+    de: a >= 0 ? hist.semanas[a] : null,
     agora: itens.filter(c => tem(c, u)),
-    novos: itens.filter(c => tem(c, u) && Math.min(...c.p) === u),
+    novos: itens.filter(c => tem(c, u) && Math.min(...c.p) > a),   // apareceram depois do retrato de comparação
     sairam: a >= 0 ? itens.filter(c => tem(c, a) && !tem(c, u)) : []
   };
 }
