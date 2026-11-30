@@ -28,6 +28,13 @@ const dataBR = iso => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(
 const municipios = Object.keys(new Function(fs.readFileSync(path.join(DADOS, "municipios.js"), "utf8") + "\nreturn CENTROS_MUNICIPIOS;")())
   .sort((a, b) => a.localeCompare(b, "pt-BR"));
 
+/* Blocos do programa, acompanhados à parte no resumo (o que sobra entra em "Demais municípios") */
+const BLOCOS = [
+  ["Bloco Piloto", ["Barueri", "Cabreúva", "Campinas", "Embu das Artes", "Itaquaquecetuba", "Paulínia", "São Roque", "São Vicente"]],
+  ["Bloco 2", ["Carapicuíba", "Caieiras", "Cajamar", "Cotia", "Diadema", "Guarulhos", "Mauá", "Osasco", "Santana de Parnaíba", "Santo André", "São Bernardo do Campo", "Taboão da Serra"]],
+  ["Bloco 3", ["Americana", "Araras", "Cordeirópolis", "Elias Fausto", "Holambra", "Indaiatuba", "Iracemápolis", "Itatiba", "Itu", "Itupeva", "Jaguariúna", "Jarinu", "Jundiaí", "Limeira", "Louveira", "Mairinque", "Mogi Mirim", "Monte Mor", "Nova Odessa", "Pedreira", "Santa Bárbara d'Oeste", "Santa Gertrudes", "Santo Antônio de Posse", "Sumaré", "Valinhos", "Várzea Paulista", "Vinhedo"]]
+];
+
 /* cursos/vagas: no portal agora, novos na última semana e os que saíram desde a anterior */
 function movimento(hist, campo){
   if(!hist || !hist.semanas.length) return null;
@@ -86,10 +93,18 @@ function montar(){
 
   /* cursos (um bloco só: números gerais e cobertura de cursos presenciais) */
   const presenciais = cob ? (() => {
-    const semNada = municipios.filter(m => !Object.values(cob.municipios[m] || {}).some(([n]) => n));
-    return `<p style="margin:14px 0 0;font:15.5px Arial,sans-serif;color:#002D4D">` + (semNada.length
-      ? `<b style="color:#B06F0B">${semNada.length} municípios</b> sem nenhum curso presencial na própria cidade: ${esc(semNada.join(", "))}.`
-      : "Todos os municípios têm pelo menos um curso presencial.") + "</p>";
+    const temPresencial = m => Object.values(cob.municipios[m] || {}).some(([n]) => n);
+    /* um parágrafo por grupo: verde se todos os municípios têm curso presencial na própria cidade, laranja se falta algum */
+    const grupo = (nome, lista) => {
+      const sem = lista.filter(m => !temPresencial(m)), ok = lista.length - sem.length;
+      const cor = sem.length ? "#B06F0B" : "#1B7F3B";
+      return `<p style="margin:14px 0 0;font:15.5px Arial,sans-serif;color:${cor}"><b>${esc(nome)}: ${ok}/${lista.length} municípios com curso presencial</b>` +
+        (sem.length ? `<br>Sem nenhum curso presencial na própria cidade: ${esc(sem.join(", "))}.` : "") + "</p>";
+    };
+    const dosBlocos = BLOCOS.map(([nome, lista]) => [nome, lista.filter(m => municipios.includes(m))]);
+    const usados = new Set(dosBlocos.flatMap(([, l]) => l));
+    const resto = municipios.filter(m => !usados.has(m));
+    return dosBlocos.map(([nome, lista]) => grupo(nome, lista)).join("") + (resto.length ? grupo("Demais municípios", resto) : "");
   })() : "";
   if(cursos){
     bloco(`Cursos (retrato de ${dataBR(cursos.retrato)})`, tabela([
