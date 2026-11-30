@@ -137,16 +137,23 @@ ${linhas.join("\n")}
 function atualizarFeed(r){
   const arq = path.join(DADOS, "resumo-semanal.xml");
   const antigos = [];
+  let pubDate = new Date().toUTCString();
   if(fs.existsSync(arq)){
     for(const m of fs.readFileSync(arq, "utf8").matchAll(/<item>[\s\S]*?<\/item>/g)){
-      if(!m[0].includes(`<guid isPermaLink="false">${r.guid}</guid>`)) antigos.push(m[0]);   // refeito no mesmo dia: troca o item
+      if(!m[0].includes(`<guid isPermaLink="false">${r.guid}</guid>`)) antigos.push(m[0]);
+      else {
+        // refeito no mesmo dia: troca o conteúdo, mas mantém a data original. Se a data mudar, o gatilho do
+        // Power Automate (que vigia a data de publicação) entende como item novo e manda o e-mail de novo.
+        const d = m[0].match(/<pubDate>([^<]+)<\/pubDate>/);
+        if(d) pubDate = d[1];
+      }
     }
   }
   const item = `<item>
   <title>${esc(r.titulo)}</title>
   <link>${SITE}/dados/resumo-semanal.html</link>
   <guid isPermaLink="false">${r.guid}</guid>
-  <pubDate>${new Date().toUTCString()}</pubDate>
+  <pubDate>${pubDate}</pubDate>
   <description><![CDATA[${r.html.replace(/]]>/g, "]]]]><![CDATA[>")}]]></description>
 </item>`;
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
