@@ -60,6 +60,36 @@ function montar(){
   };
   const c = secao("Cursos", "cursos", cursos), v = secao("Vagas", "vagas", vagas);
 
+  /* de onde vêm os cursos: quem tem robô mostra lidos e aprovados pelo filtro; quem é consulta ao vivo ou manual diz isso */
+  const st = ler("dados/status-catalogos.json");
+  const porNome = {}; ((st && st.fontes) || []).forEach(f => { porNome[f.chave] = f; });
+  const ROB = [["aprendaMais", "Aprenda Mais · MEC", "site do portal do MEC (turma vigente)"], ["ifmg", "+IFMG", "site mais.ifmg.edu.br"],
+    ["mundi", "Mundi · IFSul", "página mundi.ifsul.edu.br"], ["bradesco", "Fundação Bradesco", "site ev.org.br"], ["evg", "Escola Virtual de Governo", "exportação oficial (CSV) do catálogo da EVG"]];
+  const linhasOrigem = ROB.map(([k, nome, como]) => {
+    const f = porNome[k];
+    if(!f) return { nome, como, robo: true, sit: "sem registro da última execução", lidos: "–", aprov: "–", novos: "–" };
+    if(f.status !== "ok") return { nome, como, robo: true, sit: f.status === "falhou" ? "FALHOU: " + (f.motivo || "") : "não coletada (vale a versão anterior)", lidos: "–", aprov: fmt(f.visiveis), novos: "–", ruim: true };
+    return { nome, como, robo: true, sit: "ok", lidos: fmt(f.lidos), aprov: fmt(f.visiveis), novos: `${fmt(f.novosLidos)} lidos → ${fmt(f.novosAprovados)} aprovados` };
+  });
+  const OUTRAS = [
+    ["Trampolim SP", "consulta ao vivo à API do Trampolim (sem robô); passa pelo filtro de perfil do programa"],
+    ["Sebrae SP", "consulta ao vivo à loja do Sebrae (sem robô); só cursos gratuitos"],
+    ["Senai", "coleta no site do Senai no domingo (workflow do mapa) e, às segundas, no computador da equipe"],
+    ["Cadastro do programa", "planilha preenchida à mão pela equipe (não é robô)"]
+  ];
+  const dataSt = st ? dataBR(st.atualizado) : "?";
+  const htmlOrigem = `<h2>De onde vêm os cursos <small>· robôs de catálogo, última execução em ${esc(dataSt)}</small></h2>` +
+    `<p style="color:#5C5B5F">"Lidos" = cursos que o robô encontrou no site de origem. "Aprovados" = os que o filtro de público deixou aparecer no portal. Os "novos" são os que apareceram desde a execução anterior.</p>` +
+    `<table><tr><th>Fonte</th><th>Como chega</th><th>Lidos</th><th>Aprovados</th><th>Novos</th><th>Situação</th></tr>` +
+    linhasOrigem.map(l => `<tr><td>${esc(l.nome)}</td><td>robô · ${esc(l.como)}</td><td>${l.lidos}</td><td><b>${l.aprov}</b></td><td>${esc(l.novos)}</td><td${l.ruim ? ' class="lac"' : ""}>${esc(l.sit)}</td></tr>`).join("") +
+    OUTRAS.map(([n, como]) => `<tr><td>${esc(n)}</td><td colspan="5">${esc(como)}</td></tr>`).join("") + "</table>";
+  const txtOrigem = `De onde vêm os cursos (robôs de catálogo, última execução em ${dataSt})\n` +
+    linhasOrigem.map(l => `  ${l.nome} [robô: ${l.como}]: ${l.lidos} lidos, ${l.aprov} aprovados, novos ${l.novos}, ${l.sit}`).join("\n") + "\n" +
+    OUTRAS.map(([n, como]) => `  ${n}: ${como}`).join("\n") + "\n";
+  if(!st) lacunas.push("Sem registro da última execução do robô de catálogos (dados/status-catalogos.json).");
+  else linhasOrigem.filter(l => l.ruim).forEach(l => lacunas.push(`${l.nome}: ${l.sit}`));
+  lacunas.push("Trampolim SP e Sebrae SP são consultados ao vivo: não há registro de quantos cursos foram lidos e quantos o filtro aprovou, só o retrato semanal do que aparece no portal.");
+
   /* o que o robô de vagas do GitHub leu em cada fonte na última busca (nível "por robô"; separado do quadro acima) */
   let htmlBusca = "", txtBusca = "";
   if(busca){
@@ -82,10 +112,10 @@ function montar(){
 <style>body{font:15px Arial,sans-serif;color:#002D4D}table{border-collapse:collapse;margin:6px 0 14px}th,td{padding:5px 14px 5px 0;text-align:left;border-bottom:1px solid #E3E6EA}th{color:#5C5B5F;font-weight:600}h2{margin:18px 0 4px;font-size:18px;color:#003A79}small{font-weight:400;color:#5C5B5F;font-size:13px}.tot td{font-weight:700;border-top:2px solid #0C63AA}.lac{color:#B06F0B}</style></head>
 <body><h1 style="font-size:22px;color:#002D4D">${esc(titulo)}</h1>
 <p style="color:#5C5B5F">"Novos" = itens que apareceram pela primeira vez no último retrato. Os números vêm por fonte, que é como os dados são registrados.</p>
-${c.html}${v.html}${htmlBusca}
+${htmlOrigem}${c.html}${v.html}${htmlBusca}
 <h2>Lacunas nos dados</h2>${lacunas.length ? `<ul class="lac">${lacunas.map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : "<p>Nenhuma lacuna encontrada.</p>"}
 </body></html>`;
-  const txt = `${titulo}\n\n${c.txt}\n${v.txt}\n${txtBusca}\nLacunas:\n${lacunas.length ? lacunas.map(l => "  - " + l).join("\n") : "  nenhuma"}\n`;
+  const txt = `${titulo}\n\n${txtOrigem}\n${c.txt}\n${v.txt}\n${txtBusca}\nLacunas:\n${lacunas.length ? lacunas.map(l => "  - " + l).join("\n") : "  nenhuma"}\n`;
   return { titulo, html, txt, resumo: `${resumo(c, "cursos", "novos")}, ${resumo(v, "vagas", "novas")}` };
 }
 

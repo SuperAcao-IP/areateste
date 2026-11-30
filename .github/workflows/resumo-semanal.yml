@@ -26,7 +26,9 @@ jobs:
   resumo:
     if: ${{ !github.event.repository.fork }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 90     # pode esperar os robôs terminarem (até 60 min) antes de montar o resumo
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -36,12 +38,43 @@ jobs:
         with:
           node-version: 24
 
+      # O e-mail só pode sair DEPOIS de todos os robôs e do histórico. O GitHub atrasa os agendamentos (em 29/11, 8 horas) e eles
+      # se cruzam; então, antes de montar, espera qualquer robô semanal que ainda esteja rodando e atualiza o checkout.
+      - name: Esperar os robôs semanais terminarem
+        run: |
+          for i in $(seq 1 60); do
+            N=0
+            for W in "Atualizar catálogos" "Robô de vagas" "Atualizar mapa" "Uso semanal do portal" "Histórico de cursos"; do
+              C=$(gh run list --workflow="$W" --json status --jq '[.[] | select(.status=="in_progress" or .status=="queued" or .status=="waiting")] | length' || echo 0)
+              N=$((N + ${C:-0}))
+            done
+            [ "$N" = "0" ] && break
+            echo "Ainda há $N robô(s) rodando; aguardando 1 min (tentativa $i de 60)..."
+            sleep 60
+          done
+          git pull --rebase origin main
+
+      # O agendamento das 11h11 é só reserva: se o histórico de HOJE ainda não saiu, não monta resumo com dados velhos.
+      # O próprio histórico dispara o resumo quando termina (gatilho acima), e é esse que manda o e-mail.
+      - name: Conferir se o histórico de hoje já saiu (só no agendamento de reserva)
+        id: pronto
+        if: ${{ github.event_name == 'schedule' }}
+        run: |
+          HOJE=$(TZ=America/Sao_Paulo date +%F)
+          ULT=$(node -p "JSON.parse(require('fs').readFileSync('dados/historico-vagas.json','utf8')).atualizado")
+          if [ "$ULT" != "$HOJE" ]; then
+            echo "O histórico de hoje ($HOJE) ainda não saiu (último retrato: $ULT). Não monto resumo com dados velhos; o histórico dispara o resumo quando terminar."
+            echo "pronto=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Montar o resumo da semana
+        if: ${{ steps.pronto.outputs.pronto != 'false' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/resumo-semanal.js
 
       - name: Publicar na main
+        if: ${{ steps.pronto.outputs.pronto != 'false' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
