@@ -29,6 +29,7 @@ const RAIZ = path.join(__dirname, "..");
 const ARQ_CURSOS = path.join(RAIZ, "dados", "historico-cursos.json");
 const ARQ_VAGAS = path.join(RAIZ, "dados", "historico-vagas.json");
 const ARQ_COBERTURA = path.join(RAIZ, "dados", "cobertura.json");
+const ARQ_STATUS_TRAMPOLIM = path.join(RAIZ, "dados", "status-trampolim.json");
 const args = process.argv.slice(2);
 const SIMULAR = args.includes("--simular");
 const SEM_VAGAS = args.includes("--sem-vagas");
@@ -37,7 +38,7 @@ const PASTA_IMPORTAR = iImp >= 0 ? path.resolve(args[iImp + 1] || "") : "";
 const iRel = args.indexOf("--relatorio");
 const ARQ_RELATORIO = iRel >= 0 ? path.resolve(args[iRel + 1]) : "";
 const HOJE = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);   // data de Brasília
-const DIAS_GUARDAR_VAGA = 365;   // vaga que saiu do portal há mais que isso sai do histórico (o arquivo não cresce sem fim)
+const DIAS_GUARDAR_VAGA = 0;   // 0 = nunca apaga: o histórico de vagas fica para sempre, como o de cursos (decisão da equipe em 30/11/2026; antes era 365 dias)
 
 /* ---------- utilidades ---------- */
 const semAcento = s => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -122,13 +123,13 @@ const EXPL_CURSOS = "Histórico dos cursos que passaram pelo portal. Gerado por 
 
 /* ---------- vagas ---------- */
 const montarVaga = l => ({ cargo: (l.cargo || "").trim(), empresa: (l.empresa || "").trim(), fonte: l.fonte, cidade: l.cidade || "", tipo: l.tipo || "",
-                           experiencia: l.experiencia || "", escolaridade: l.escolaridade || "", area: l.area || "Outros", link: l.link || "" });
+                           experiencia: l.experiencia || "", escolaridade: l.escolaridade || "", modalidade: l.modalidade || "", area: l.area || "Outros", link: l.link || "" });
 function atualizarVaga(c, l){
-  ["cargo", "empresa", "cidade", "tipo", "experiencia", "escolaridade", "area", "link"].forEach(f => { if(l[f]) c[f] = String(l[f]).trim(); });
+  ["cargo", "empresa", "cidade", "tipo", "experiencia", "escolaridade", "modalidade", "area", "link"].forEach(f => { if(l[f]) c[f] = String(l[f]).trim(); });
 }
 const acrescentarVagas = (hist, data, linhas) => acrescentar(hist, data, linhas.filter(l => l.cargo && l.fonte), chaveVaga, montarVaga, atualizarVaga);
 const ordemVagas = (a, b) => (b.ultima || "").localeCompare(a.ultima || "") || a.fonte.localeCompare(b.fonte, "pt-BR") || a.cargo.localeCompare(b.cargo, "pt-BR");
-const EXPL_VAGAS = "Histórico das vagas que passaram pelo portal (Trampolim SP, planilha da equipe e robô de vagas). Gerado por scripts/atualizar-historico.js: não edite à mão. p = índices em semanas dos retratos em que a vaga estava. Vaga que saiu há mais de 12 meses é removida.";
+const EXPL_VAGAS = "Histórico das vagas que passaram pelo portal (Trampolim SP, planilha da equipe e robô de vagas). Gerado por scripts/atualizar-historico.js: não edite à mão. p = índices em semanas dos retratos em que a vaga estava.";
 
 /* ---------- importação dos CSVs do "Catálogo completo" (só cursos) ---------- */
 function lerCsvPontoEVirgula(texto){
@@ -188,7 +189,7 @@ function carregarPortal(){
   };
   vm.createContext(ctx);
   const arquivos = ["dados/municipios.js", "dados/cursos-evg.js", "dados/cursos-bradesco.js", "dados/cursos-aprenda-mais.js",
-    "dados/cursos-ifmg.js", "dados/cursos-mundi.js", "dados/filtro-publico.js", "dados/unidades.js",
+    "dados/cursos-ifmg.js", "dados/cursos-mundi.js", "dados/cursos-kultivi.js", "dados/cursos-cate.js", "dados/filtro-publico.js", "dados/unidades.js",
     "js/areas.js", "js/config.js", "scripts/lib/regras.js", "dados/trampolim-decisoes.js", "js/conectores.js"];
   const codigo = arquivos.map(f => fs.readFileSync(path.join(RAIZ, f), "utf8")).join("\n;\n");
   vm.runInContext(codigo + `
@@ -197,11 +198,11 @@ function carregarPortal(){
       vizinhas: CIDADES_VIZINHAS,
       catalogos: [[catalogoPermitido(EVG,"evg"),"Escola Virtual de Governo"], [catalogoPermitido(EV,"bradesco"),"Fundação Bradesco"],
                   [catalogoPermitido(APRENDA_MAIS,"aprendaMais"),"Aprenda Mais · MEC"], [catalogoPermitido(IFMG,"ifmg"),"+IFMG"],
-                  [catalogoPermitido(MUNDI,"mundi"),"Mundi · IFSul"]],
+                  [catalogoPermitido(MUNDI,"mundi"),"Mundi · IFSul"], [catalogoPermitido(KULTIVI,"kultivi"),"Kultivi"], [catalogoPermitido(CATE,"cate"),"Cate · Prefeitura de SP"]],
       unidades: (typeof UNIDADES !== "undefined" ? UNIDADES : []),
       buscarCursosSebrae, buscarCursosPlanilha, buscarCursosTrampolim, cursoAtingeCargaMinima, trampolimPermitido, decisaoTrampolim,
       buscarVagasTrampolim, buscarVagasPlanilha, statusFechado,
-      areaDoCurso, classificar, todasAreas, normTxt,
+      areaDoCurso, classificar, areaDaVaga, classificarVaga, todasAreas, normTxt,
       SEBRAE_ATIVO, PLANILHA_ATIVA, PLANILHA_VAGAS_ATIVA, TRAMPOLIM_ATIVO, TRAMPOLIM_VAGAS_ATIVO, VAGAS_ROBO_ATIVO
     };`, ctx, { filename: "portal" });
   return { p: ctx.__p, avisos };
@@ -215,8 +216,9 @@ async function retratoCursos(p, nomeArea, falhas){
   for(const [lista, nome] of p.catalogos){
     (lista || []).forEach(c => { if(p.cursoAtingeCargaMinima(c.carga)) add(nome, { municipio: "Online", curso: c.titulo, inst: c.inst || nome, modalidade: "Online", carga: c.carga || "", area: nomeArea(p.areaDoCurso(c.titulo, c.area)), link: c.link || "" }); });
   }
+  let sebraeLidos = null;
   if(p.SEBRAE_ATIVO){
-    try{ (await p.buscarCursosSebrae()).forEach(c => add("Sebrae SP", { municipio: "Online", curso: c.nome, inst: c.inst || "Sebrae SP", modalidade: c.modalidade || "Online", carga: c.carga || "", area: nomeArea(p.classificar(c.nome)), link: c.link || "" })); }
+    try{ const listaSebrae = await p.buscarCursosSebrae(); sebraeLidos = listaSebrae.length; listaSebrae.forEach(c => add("Sebrae SP", { municipio: "Online", curso: c.nome, inst: c.inst || "Sebrae SP", modalidade: c.modalidade || "Online", carga: c.carga || "", area: nomeArea(p.classificar(c.nome)), link: c.link || "" })); }
     catch(e){ falhas.push("Sebrae SP: " + e.message); }
   }
   if(p.PLANILHA_ATIVA){
@@ -252,7 +254,7 @@ async function retratoCursos(p, nomeArea, falhas){
       await espera(250);
     }
   }
-  return { linhas, fontes, tramp };
+  return { linhas, fontes, tramp, sebraeLidos };
 }
 
 async function retratoVagas(p, nomeArea, falhas){
@@ -263,7 +265,7 @@ async function retratoVagas(p, nomeArea, falhas){
       try{
         for(const v of await p.buscarVagasTrampolim(cidade))
           add("Trampolim SP", { id: v._id, municipio: cidade, cargo: v.cargo, empresa: v.empresa, cidade: v.cidade, tipo: v.tipo, experiencia: v.experiencia,
-                                escolaridade: v.escolaridade, area: nomeArea(p.areaDoCurso(v.cargo, ...(v._rotulos || []))), link: v.link });
+                                escolaridade: v.escolaridade, modalidade: v.modalidade, area: nomeArea(p.areaDaVaga(v.cargo, ...(v._rotulos || []))), link: v.link });
       }catch(e){ falhas.push(`Trampolim vagas (${cidade}): ${e.message}`); }
       await espera(250);
     }
@@ -271,7 +273,7 @@ async function retratoVagas(p, nomeArea, falhas){
   if(p.PLANILHA_VAGAS_ATIVA){
     try{
       (await p.buscarVagasPlanilha()).forEach(v => add("Cadastro do programa", { municipio: v._municipio || "Online", cargo: v.cargo, empresa: v.empresa, cidade: v.cidade,
-        tipo: v.tipo, area: nomeArea(v._area ? p.classificar(v._area) : p.classificar(v.cargo)), link: v.link }));
+        tipo: v.tipo, modalidade: v.modalidade, area: nomeArea(v._area ? p.classificarVaga(v._area) : p.classificarVaga(v.cargo)), link: v.link }));
     }catch(e){ falhas.push("Planilha (vagas): " + e.message); }
   }
   if(p.VAGAS_ROBO_ATIVO){
@@ -280,7 +282,7 @@ async function retratoVagas(p, nomeArea, falhas){
       const arq = path.join(RAIZ, "dados", "vagas-robo.json");
       const ativas = fs.existsSync(arq) ? (JSON.parse(fs.readFileSync(arq, "utf8")).vagas || []) : [];
       ativas.forEach(v => add("Robô · " + (v.fonte || "?"), { id: v.id, municipio: v.municipio, cargo: v.cargo, empresa: v.empresa, cidade: v.cidade, tipo: v.tipo,
-        experiencia: v.experiencia, escolaridade: v.escolaridade, area: nomeArea(p.areaDoCurso(v.cargo)), link: v.link }));
+        experiencia: v.experiencia, escolaridade: v.escolaridade, modalidade: v.modalidade, area: nomeArea(p.areaDaVaga(v.cargo)), link: v.link }));
     }catch(e){ falhas.push("Robô de vagas: " + e.message); }
   }
   return { linhas, fontes };
@@ -348,6 +350,42 @@ function relatorio(r){
   return L.join("\n") + "\n";
 }
 
+/* Resumo do Trampolim desta semana para o relatório dos robôs (dados/status-trampolim.json): quantos TÍTULOS o Trampolim trouxe (estado + municípios),
+   quantos o filtro de perfil aprovou e quantos são novos desde a execução anterior. Guarda a lista de títulos para comparar na próxima.
+   O Trampolim é consultado ao vivo, sem robô próprio; é este histórico que "lê" a API toda semana. */
+function gravarStatusTrampolim(tramp, sebraeLidos){
+  if(SIMULAR || !tramp || !tramp.vistos || !tramp.vistos.size) return null;
+  let anterior = null;
+  try{ anterior = JSON.parse(fs.readFileSync(ARQ_STATUS_TRAMPOLIM, "utf8")); }catch(_){}
+  const titulos = [...tramp.vistos.keys()].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const aprovados = new Set([...tramp.vistos.entries()].filter(([, d]) => d.d === "manter").map(([n]) => n));
+  /* guarda um retrato dos títulos por dia (os últimos 6) e compara com o mais recente que tenha PELO MENOS 6 dias: rodar mais de uma vez
+     na semana não pode zerar os novos. Arquivo da versão antiga (só "titulos") vira o primeiro retrato. */
+  let snaps = anterior && Array.isArray(anterior.snapshots) ? anterior.snapshots
+    : (anterior && Array.isArray(anterior.titulos) ? [{ data: anterior.atualizado, titulos: anterior.titulos }] : []);
+  snaps = snaps.filter(x => x.data !== HOJE).concat([{ data: HOJE, titulos }]).slice(-6);
+  const limite = new Date(Date.parse(HOJE + "T12:00:00Z") - 6 * 864e5).toISOString().slice(0, 10);
+  const base = snaps.filter(x => x.data <= limite).pop();
+  const antes = base ? new Set(base.titulos) : null;
+  const novos = antes ? titulos.filter(t => !antes.has(t)) : null;
+  const status = {
+    atualizado: HOJE,
+    situacao: tramp.falhas ? "parcial" : "ok",
+    falhas: tramp.falhas || 0,
+    lidos: titulos.length,
+    aprovados: aprovados.size,
+    janelaDias: 7,
+    comparadoCom: base ? base.data : null,
+    novosLidos: novos ? novos.length : null,
+    novosAprovados: novos ? novos.filter(t => aprovados.has(t)).length : null,
+    sebrae: sebraeLidos == null ? null : { lidos: sebraeLidos },
+    titulos,
+    snapshots: snaps
+  };
+  fs.writeFileSync(ARQ_STATUS_TRAMPOLIM, JSON.stringify(status) + "\n", "utf8");
+  return status;
+}
+
 /* aplica o retrato de hoje a um histórico e devolve o resumo */
 function aplicar(arq, campo, linhas, acrescentarFn, explicacao, ordenar, podar){
   const hist = lerHistorico(arq, campo);
@@ -376,6 +414,8 @@ async function main(){
   console.log(`  ${rc.linhas.length} linhas · ${Object.entries(rc.fontes).map(([f, n]) => f + " " + n).join(" · ")}`);
   if(rc.linhas.length < 50) throw new Error(`o retrato dos cursos veio com só ${rc.linhas.length} linhas: provável falha das fontes; nada foi alterado`);
   const cursos = aplicar(ARQ_CURSOS, "cursos", rc.linhas, acrescentarCursos, EXPL_CURSOS, ordemCursos, 0);
+  const stTramp = gravarStatusTrampolim(rc.tramp, rc.sebraeLidos);
+  if(stTramp) console.log(`  Trampolim: ${stTramp.lidos} títulos lidos, ${stTramp.aprovados} aprovados pelo filtro` + (stTramp.novosLidos == null ? " (primeiro registro: sem comparação)" : `, ${stTramp.novosLidos} novos lidos, ${stTramp.novosAprovados} novos aprovados`));
   console.log(`  cursos: ${cursos.total} no histórico, ${cursos.novos.length} novos, ${cursos.sairam.length} saíram (${kb(cursos.tamanho)})`);
 
   const cob = cobertura(p, rc.linhas, nomeArea);
@@ -399,7 +439,7 @@ async function main(){
   if(ARQ_RELATORIO) fs.writeFileSync(ARQ_RELATORIO, rel, "utf8");
   if(process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT,
     `novos=${cursos.novos.length}\nsairam=${cursos.sairam.length}\ntotal=${cursos.total}\nvagas_novas=${vagas ? vagas.novos.length : 0}\n`);
-  console.log(SIMULAR ? "Simulação: nada gravado." : "Gravado: dados/historico-cursos.json, dados/historico-vagas.json, dados/cobertura.json");
+  console.log(SIMULAR ? "Simulação: nada gravado." : "Gravado: dados/historico-cursos.json, dados/historico-vagas.json, dados/cobertura.json, dados/status-trampolim.json");
 }
 
 main().catch(e => { console.error("ERRO:", e.message); process.exit(1); });
