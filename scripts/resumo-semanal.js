@@ -18,7 +18,7 @@ const path = require("path");
 const RAIZ = path.join(__dirname, "..");
 const DADOS = path.join(RAIZ, "dados");
 const SIMULAR = process.argv.includes("--simular");
-const SITE = "https://superacao-ip.github.io/areateste";
+const SITE = "https://superacao-ip.github.io/plataforma";
 const HOJE = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
 
 const ler = arq => { try{ return JSON.parse(fs.readFileSync(path.join(DADOS, arq), "utf8")); }catch(_){ return null; } };
@@ -29,11 +29,10 @@ const municipios = Object.keys(new Function(fs.readFileSync(path.join(DADOS, "mu
   .sort((a, b) => a.localeCompare(b, "pt-BR"));
 
 /* Blocos do programa, acompanhados à parte no resumo (o que sobra entra em "Demais municípios") */
-const BLOCOS = [
-  ["Bloco Piloto", ["Barueri", "Cabreúva", "Campinas", "Embu das Artes", "Itaquaquecetuba", "Paulínia", "São Roque", "São Vicente"]],
-  ["Bloco 2", ["Carapicuíba", "Caieiras", "Cajamar", "Cotia", "Diadema", "Guarulhos", "Mauá", "Osasco", "Santana de Parnaíba", "Santo André", "São Bernardo do Campo", "Taboão da Serra"]],
-  ["Bloco 3", ["Americana", "Araras", "Cordeirópolis", "Elias Fausto", "Holambra", "Indaiatuba", "Iracemápolis", "Itatiba", "Itu", "Itupeva", "Jaguariúna", "Jarinu", "Jundiaí", "Limeira", "Louveira", "Mairinque", "Mogi Mirim", "Monte Mor", "Nova Odessa", "Pedreira", "Santa Bárbara d'Oeste", "Santa Gertrudes", "Santo Antônio de Posse", "Sumaré", "Valinhos", "Várzea Paulista", "Vinhedo"]]
-];
+const BLOCOS = (() => {   // fonte única: dados/blocos.js (o painel de acompanhamento lê o mesmo arquivo)
+  try{ return new Function(fs.readFileSync(path.join(DADOS, "blocos.js"), "utf8") + "\nreturn BLOCOS;")().map(b => [b.nome, b.municipios]); }
+  catch(_){ return []; }
+})();
 
 /* cursos/vagas: no portal agora, novos na última semana e os que saíram desde a anterior */
 function movimento(hist, campo){
@@ -57,6 +56,19 @@ function movimento(hist, campo){
     novos: itens.filter(c => tem(c, u) && Math.min(...c.p) > a),   // apareceram depois do retrato de comparação
     sairam: a >= 0 ? itens.filter(c => tem(c, a) && !tem(c, u)) : []
   };
+}
+
+/* mesma definição do painel e do portal: curso "online" = classe online do histórico; vaga "remota" = remota, home office ou híbrida */
+const vagaRemota = v => /remot|home office|h[ií]brid/i.test(v.modalidade || "");
+function divisaoCursos(agora){
+  const on = agora.filter(c => c.classe === "online").length;
+  return [["   online", fmt(on)], ["   presenciais", fmt(agora.length - on)]];
+}
+function divisaoVagas(agora){
+  if(!agora.some(v => v.modalidade)) return [];   // retratos antigos não guardavam a modalidade
+  /* regra do portal: tudo o que não é remoto/híbrido conta como presencial (inclusive vaga sem modalidade informada) */
+  const rem = agora.filter(vagaRemota).length;
+  return [["   presenciais", fmt(agora.length - rem)], ["   remotas ou híbridas", fmt(rem)]];
 }
 
 function montar(){
@@ -87,7 +99,7 @@ function montar(){
     const buscas = ev("viu_resultados") + ev("busca_sem_resultado");
     const semBusca = municipios.filter(m => !(semana.cidades || {})[m]);
     bloco(`Uso do portal (${dataBR(semana.inicio)} a ${dataBR(semana.fim)})`, tabela([
-      ...(semana.pessoasLogin != null ? [["Pessoas que fizeram login", fmt(semana.pessoasLogin)]] : []), ["Buscas", fmt(buscas)], ["Buscas sem resultado", fmt(ev("busca_sem_resultado")), true],
+      ...(semana.pessoasLogin != null ? [["Pessoas que fizeram login", fmt(semana.pessoasLogin)]] : []), ["Buscas", fmt(buscas)],
       ["Cliques em cursos", fmt(Math.max(0, ev("clique_curso") - cliquesPrep))], ["Cliques em vagas", fmt(ev("clique_vaga"))],
       ["Cliques na preparação para o trabalho", fmt(cliquesPrep)],
       ["Municípios que buscaram", `${fmt(municipios.length - semBusca.length)} de ${municipios.length}`]
@@ -114,7 +126,7 @@ function montar(){
   })() : "";
   if(cursos){
     bloco(`Cursos (retrato de ${dataBR(cursos.retrato)})`, tabela([
-      ["No portal agora", fmt(cursos.agora.length)], ["Entraram esta semana", fmt(cursos.novos.length)], ["Saíram", fmt(cursos.sairam.length)]
+      ["No portal agora", fmt(cursos.agora.length)], ...divisaoCursos(cursos.agora), ["Entraram esta semana", fmt(cursos.novos.length)], ["Saíram", fmt(cursos.sairam.length)]
     ]) + areasTop(cursos.novos, "Áreas com mais cursos novos", "curso(s) novo(s)") + presenciais);
     resumoTexto.push(`${fmt(cursos.novos.length)} cursos novos`);
   } else if(presenciais){
@@ -124,7 +136,7 @@ function montar(){
   /* vagas */
   if(vagas){
     bloco(`Vagas (retrato de ${dataBR(vagas.retrato)})`, tabela([
-      ["No portal agora", fmt(vagas.agora.length)], ["Entraram esta semana", vagas.semComparacao ? "–" : fmt(vagas.novos.length)], ["Fecharam ou saíram", vagas.semComparacao ? "–" : fmt(vagas.sairam.length)],
+      ["No portal agora", fmt(vagas.agora.length)], ...divisaoVagas(vagas.agora), ["Entraram esta semana", vagas.semComparacao ? "–" : fmt(vagas.novos.length)], ["Fecharam ou saíram", vagas.semComparacao ? "–" : fmt(vagas.sairam.length)],
       ["Aceitam sem experiência", fmt(vagas.agora.filter(v => /^sem experi/i.test(v.experiencia || "")).length)]
     ]) + (vagas.semComparacao ? `<p style="margin:8px 0 0;font:14.5px Arial,sans-serif;color:#5C5B5F">Primeiro retrato completo das vagas: a comparação com a semana anterior começa no próximo.</p>` : "") + areasTop(vagas.agora, "Áreas com mais vagas no portal", "vaga(s)"));
     resumoTexto.push(`${fmt(vagas.agora.length)} vagas no portal`);
@@ -147,7 +159,7 @@ function montar(){
 ${linhas.join("\n")}
 <tr><td style="padding:24px 28px 28px">
   <a href="${SITE}/painel.html" style="display:inline-block;background:#0C63AA;color:#ffffff;text-decoration:none;font:600 16px Arial,sans-serif;padding:12px 22px;border-radius:8px">Abrir o painel de acompanhamento</a>
-  <p style="margin:14px 0 0;font:13.5px Arial,sans-serif;color:#88868B">Resumo automático feito todo domingo pelos robôs do portal, só com números agregados (sem dados pessoais).</p>
+  <p style="margin:14px 0 0;font:13.5px Arial,sans-serif;color:#88868B">Resumo automático feito toda segunda pelos robôs do portal, só com números agregados (sem dados pessoais).</p>
 </td></tr>
 </table></td></tr></table></body></html>
 `;
